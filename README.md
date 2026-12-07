@@ -1,11 +1,11 @@
 # agy-bridge-api
 
-A lightweight local **OpenAI-compatible HTTP bridge** powered by your authenticated **Antigravity CLI (`agy`)**, with no Gemini or OpenAI API key required.
+A lightweight local **OpenAI-compatible HTTP bridge** powered by a persistent warm **Antigravity ACP server (`agy acp`)**, with no Gemini or OpenAI API key required.
 
 Works with browser extensions (like `upwork-toolkit`), `curl`, or any client that speaks `POST /v1/chat/completions` (both SSE streaming and non-streaming JSON).
 
-> **Why `agy` CLI instead of `google-antigravity` Python SDK?**
-> The `google-antigravity` Python SDK currently requires a `GEMINI_API_KEY` or Vertex AI credentials. Wrapping `agy --output-format=stream-json` reuses your existing Antigravity login with zero API keys.
+> **How it works:**
+> On startup, FastAPI launches a single persistent `agy acp` (Agent Client Protocol) process over stdio JSON-RPC. Each HTTP request gets a fresh, isolated ACP session (`session/new` -> `session/prompt` -> `session/close`) with zero per-request CLI cold start and no API keys required.
 
 ## Quick Start
 
@@ -22,8 +22,8 @@ The server listens on `http://127.0.0.1:4312` by default (override with `make ru
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/health` | Health check + resolved `agy` binary path |
-| `GET` | `/v1/models` | Lists available Antigravity models (`agy models`) |
+| `GET` | `/health` | Health check (`mode: "acp"`, `warm: true`, resolved `agy` path) |
+| `GET` | `/v1/models` | Lists available Antigravity models from ACP |
 | `POST` | `/v1/chat/completions` | OpenAI-compatible chat completions (`stream: true` SSE or `stream: false` JSON) |
 
 ## Test with `curl`

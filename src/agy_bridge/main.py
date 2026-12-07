@@ -5,6 +5,7 @@ import os
 import time
 import uuid
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 import uvicorn
@@ -13,17 +14,30 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from agy_bridge.runner import (
+from agy_bridge.acp import (
+    AgyAcpClient,
     format_messages_as_prompt,
-    list_models,
     resolve_agy_binary,
-    stream_agy_prompt,
 )
+
+acp_client = AgyAcpClient()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # Pre-warm the persistent `agy acp` process on server startup.
+    await acp_client.start()
+    try:
+        yield
+    finally:
+        await acp_client.stop()
+
 
 app = FastAPI(
     title="agy-bridge-api",
-    version="0.1.0",
-    description="Local OpenAI-compatible HTTP bridge powered by Antigravity CLI (agy).",
+    version="0.2.0",
+    description="Local OpenAI-compatible HTTP bridge powered by a warm Antigravity ACP server (agy acp).",
+    lifespan=lifespan,
 )
 
 # Allow browser extensions (chrome-extension://...) and local web apps to connect.
@@ -51,14 +65,19 @@ class ChatCompletionRequest(BaseModel):
 async def health() -> dict[str, Any]:
     try:
         agy_bin = resolve_agy_binary()
-        return {"status": "ok", "agy_bin": agy_bin}
+        return {
+            "status": "ok",
+            "mode": "acp",
+            "warm": acp_client.is_running,
+            "agy_bin": agy_bin,
+        }
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @app.get("/v1/models")
 async def get_models() -> dict[str, Any]:
-    models = await list_models()
+    models = await acp_client.list_models()
     created = int(time.time())
     return {
         "object": "list",
@@ -91,7 +110,7 @@ async def chat_completions(body: ChatCompletionRequest, request: Request) -> Any
         async def event_stream() -> AsyncIterator[str]:
             sent_role = False
             try:
-                async for delta in stream_agy_prompt(
+                async for delta in acp_client.stream_prompt(
                     prompt=prompt,
                     model=model_name,
                     timeout_seconds=timeout_seconds,
@@ -157,7 +176,7 @@ async def chat_completions(body: ChatCompletionRequest, request: Request) -> Any
     # Non-streaming JSON response
     chunks: list[str] = []
     try:
-        async for delta in stream_agy_prompt(
+        async for delta in acp_client.stream_prompt(
             prompt=prompt,
             model=model_name,
             timeout_seconds=timeout_seconds,

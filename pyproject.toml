@@ -1,7 +1,7 @@
 [project]
 name = "agy-bridge-api"
-version = "0.1.0"
-description = "Local OpenAI-compatible HTTP bridge powered by Antigravity CLI (agy)"
+version = "0.2.0"
+description = "Local OpenAI-compatible HTTP bridge powered by a warm Antigravity ACP server (agy acp)"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",
